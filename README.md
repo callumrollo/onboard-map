@@ -3,6 +3,9 @@
 Flask + SQLite backend, MapLibre GL JS frontend, time slider with playback.
 Reads position fixes from CSV/GeoJSON files in `data/`, rescans every 10 s, page refreshes every 30 s.
 
+
+See a live demo at http://callumrollo.com:5000/
+
 Requirements:
 
 - Python 3.9+
