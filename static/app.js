@@ -1,0 +1,169 @@
+// Live map + time slider. Data model: tracks[platform] = [[t, lon, lat], ...] sorted by t.
+const COLORS = ['#4cc3ff', '#ffb347', '#7ee081', '#ff6b9a', '#c49bff', '#f5e663', '#5ef2d6', '#ff8a5c'];
+const S = {
+  cfg: null, map: null,
+  cursor: 0, tracks: {}, color: {}, markers: {},
+  T: 0, tMin: 0, tMax: 0, live: true, playing: null,
+  trail: 6 * 3600,
+};
+const $ = id => document.getElementById(id);
+const fmt = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+const ago = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+
+if (!window.maplibregl) { $('novendor').style.display = 'grid'; throw new Error('maplibre-gl missing'); }
+
+// Base map, first match wins: STYLE_URL (vector style from a tileserver), TILE_URL (raster,
+// proxied), the local basemap.pmtiles, or nothing (a lat/lon grid is added in main()).
+async function baseStyle(cfg) {
+  if (cfg.styleUrl) return cfg.styleUrl;
+  const style = { version: 8, sources: {}, layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#0b1620' } }] };
+  if (cfg.tileUrl) {
+    style.sources.base = { type: 'raster', tiles: [new URL(cfg.tileUrl, location.href).href.replace(/%7B/g, '{').replace(/%7D/g, '}')],
+                           tileSize: 256, scheme: cfg.tileScheme, maxzoom: cfg.tileMaxZoom };
+    style.layers.push({ id: 'base', type: 'raster', source: 'base' });
+  } else if (cfg.pmtilesUrl && window.pmtiles) {
+    const s = await (await fetch('basemap-style.json')).json();
+    s.sources.basemap.url = 'pmtiles://' + new URL(cfg.pmtilesUrl, location.href).href;
+    s.glyphs = new URL('glyphs/', location.href).href + '{fontstack}/{range}.pbf';
+    return s;
+  }
+  return style;
+}
+
+// Without a tileserver the map is empty; a lat/lon grid at least gives scale.
+function graticule(step = 0.1) {
+  const f = [];
+  for (let lon = -180; lon <= 180; lon += step)
+    f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[lon, -85], [lon, 85]] } });
+  for (let lat = -80; lat <= 80; lat += step)
+    f.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[-180, lat], [180, lat]] } });
+  return { type: 'FeatureCollection', features: f };
+}
+
+// One small LineString per pair of consecutive fixes, tagged with the later fix's time,
+// so the time window becomes a GPU-side filter instead of rebuilding geometry.
+function segments() {
+  const features = [];
+  for (const [p, fx] of Object.entries(S.tracks)) {
+    for (let i = 1; i < fx.length; i++) {
+      if (fx[i][0] - fx[i - 1][0] > S.cfg.maxGapSeconds) continue;
+      features.push({ type: 'Feature',
+        properties: { p, t: fx[i][0], c: S.color[p] },
+        geometry: { type: 'LineString', coordinates: [fx[i - 1].slice(1), fx[i].slice(1)] } });
+    }
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+// Index of the last fix at or before T (binary search), or -1.
+function fixAt(fx, T) {
+  let lo = 0, hi = fx.length - 1, ans = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (fx[m][0] <= T) { ans = m; lo = m + 1; } else hi = m - 1; }
+  return ans;
+}
+
+function render() {
+  const { map, T } = S;
+  map.setFilter('tracks', ['all', ['<=', ['get', 't'], T], ['>', ['get', 't'], T - S.trail]]);
+  $('clock').textContent = fmt(T);
+  $('slider').value = T;
+
+  const rows = [];
+  for (const p of Object.keys(S.tracks).sort()) {
+    const fx = S.tracks[p], i = fixAt(fx, T), m = S.markers[p];
+    if (i < 0) { m.remove(); continue; }
+    const [t, lon, lat] = fx[i], age = T - t, stale = age > S.cfg.staleSeconds;
+    m.setLngLat([lon, lat]).addTo(map);
+    m.getElement().classList.toggle('stale', stale);
+    rows.push(`<div class="row${stale ? ' stale' : ''}" data-p="${p}">
+      <span class="sw" style="background:${S.color[p]}"></span><b>${p}</b><span class="age">${ago(age)}</span>
+      <small>${lat.toFixed(4)}°, ${lon.toFixed(4)}° · ${fmt(t).slice(11)}</small></div>`);
+  }
+  $('list').innerHTML = rows.join('') || '<i>no fixes before this time</i>';
+}
+
+async function refresh() {
+  try {
+    const r = await (await fetch(`api/fixes?after=${S.cursor}`)).json();
+    S.cursor = r.cursor;
+    let added = 0;
+    for (const [p, fx] of Object.entries(r.fixes)) {
+      if (!S.tracks[p]) {
+        S.tracks[p] = [];
+        S.color[p] = COLORS[Object.keys(S.color).length % COLORS.length];
+        const el = document.createElement('div');
+        el.className = 'mk'; el.style.background = S.color[p]; el.innerHTML = `<span>${p}</span>`;
+        S.markers[p] = new maplibregl.Marker({ element: el });
+      }
+      const arr = S.tracks[p], late = arr.length && fx[0][0] < arr[arr.length - 1][0];
+      arr.push(...fx); added += fx.length;
+      if (late) arr.sort((a, b) => a[0] - b[0]);  // late-arriving older data
+    }
+    if (added) S.map.getSource('tracks').setData(segments());
+
+    const all = Object.values(S.tracks).flat();
+    if (all.length) {
+      S.tMin = Math.min(...Object.values(S.tracks).map(a => a[0][0]));
+      S.tMax = Math.max(r.now, ...Object.values(S.tracks).map(a => a[a.length - 1][0]));
+      $('slider').min = S.tMin; $('slider').max = S.tMax;
+      if (S.live) S.T = S.tMax;
+      if (!S.fitted) {
+        const b = new maplibregl.LngLatBounds();
+        all.forEach(f => b.extend([f[1], f[2]]));
+        S.map.fitBounds(b, { padding: 60, duration: 0 }); S.fitted = true;
+      }
+    }
+    $('status').textContent = `updated ${new Date().toISOString().slice(11, 19)}Z · ${all.length} fixes`;
+    render();
+  } catch (e) {
+    $('status').textContent = `⚠ update failed: ${e.message}`;  // keep showing the last data
+  }
+}
+
+function setLive(on) {
+  S.live = on; $('live').classList.toggle('on', on);
+  if (on) { stopPlay(); S.T = S.tMax; render(); }
+}
+function stopPlay() { clearInterval(S.playing); S.playing = null; $('play').textContent = '▶'; }
+
+async function main() {
+  S.cfg = await (await fetch('api/config')).json();
+  if (window.pmtiles) maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
+  S.map = new maplibregl.Map({ container: 'map', style: await baseStyle(S.cfg), center: [11.25, 57.55], zoom: 9 });
+  S.map.addControl(new maplibregl.NavigationControl(), 'top-left');
+  S.map.addControl(new maplibregl.ScaleControl({ unit: 'nautical' }));
+  await new Promise(res => S.map.on('load', res));
+
+  if (!S.map.getSource('basemap') && !S.cfg.styleUrl && !S.cfg.tileUrl) {
+    S.map.addSource('grid', { type: 'geojson', data: graticule() });
+    S.map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#1d3346', 'line-width': 1 } });
+  }
+  S.map.addSource('tracks', { type: 'geojson', data: segments() });
+  S.map.addLayer({ id: 'tracks', type: 'line', source: 'tracks',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'c'], 'line-width': 2.5, 'line-opacity': 0.85 } });
+
+  $('slider').oninput = e => { stopPlay(); S.T = +e.target.value; setLive(S.T >= S.tMax - 60); render(); };
+  $('trail').onchange = e => { S.trail = +e.target.value; render(); };
+  $('live').onclick = () => setLive(!S.live);
+  $('play').onclick = () => {
+    if (S.playing) return stopPlay();
+    setLive(false);
+    if (S.T >= S.tMax - 60) S.T = S.tMin;
+    const step = (S.tMax - S.tMin) / 300;       // whole range in ~30 s
+    $('play').textContent = '❚❚';
+    S.playing = setInterval(() => {
+      S.T = Math.min(S.T + step, S.tMax); render();
+      if (S.T >= S.tMax) setLive(true);
+    }, 100);
+  };
+  $('list').onclick = e => {
+    const p = e.target.closest('.row')?.dataset.p;
+    if (p) S.map.flyTo({ center: S.markers[p].getLngLat(), zoom: Math.max(S.map.getZoom(), 11) });
+  };
+
+  await refresh();
+  setInterval(refresh, S.cfg.refreshSeconds * 1000);
+}
+main();

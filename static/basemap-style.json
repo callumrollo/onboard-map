@@ -1,0 +1,295 @@
+{
+  "version": 8,
+  "name": "vessel-map dark sea + countries (OpenMapTiles layer names)",
+  "sources": {
+    "basemap": {
+      "type": "vector",
+      "url": "pmtiles://filled-in-by-app.js",
+      "attribution": "\u00a9 <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors, <a href=\"https://www.naturalearthdata.com/\">Natural Earth</a>"
+    }
+  },
+  "glyphs": "filled-in-by-app.js",
+  "layers": [
+    {
+      "id": "land",
+      "type": "background",
+      "paint": {
+        "background-color": "#1b2731"
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "basemap",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#0b1620"
+      }
+    },
+    {
+      "id": "border",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "boundary",
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "admin_level"
+          ],
+          2
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "disputed"
+          ],
+          1
+        ]
+      ],
+      "layout": {
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#4a6070",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          2,
+          0.6,
+          8,
+          1.5
+        ]
+      }
+    },
+    {
+      "id": "border-disputed",
+      "type": "line",
+      "source": "basemap",
+      "source-layer": "boundary",
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "admin_level"
+          ],
+          2
+        ],
+        [
+          "==",
+          [
+            "get",
+            "disputed"
+          ],
+          1
+        ]
+      ],
+      "paint": {
+        "line-color": "#4a6070",
+        "line-dasharray": [
+          3,
+          2
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          2,
+          0.6,
+          8,
+          1.5
+        ]
+      }
+    },
+    {
+      "id": "water-name",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "water_name",
+      "filter": [
+        ">=",
+        [
+          "zoom"
+        ],
+        [
+          "-",
+          [
+            "to-number",
+            [
+              "get",
+              "rank"
+            ],
+            5
+          ],
+          1
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Italic"
+        ],
+        "text-size": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          "ocean",
+          15,
+          "sea",
+          13,
+          11
+        ],
+        "text-transform": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "ocean",
+            "sea"
+          ],
+          "uppercase",
+          "none"
+        ],
+        "text-letter-spacing": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "ocean",
+            "sea"
+          ],
+          0.2,
+          0.05
+        ],
+        "text-max-width": 8,
+        "symbol-sort-key": [
+          "to-number",
+          [
+            "get",
+            "rank"
+          ],
+          5
+        ]
+      },
+      "paint": {
+        "text-color": "#4f7894",
+        "text-halo-color": "#0b1620",
+        "text-halo-width": 1
+      }
+    },
+    {
+      "id": "country-name",
+      "type": "symbol",
+      "source": "basemap",
+      "source-layer": "place",
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "country"
+        ],
+        [
+          ">=",
+          [
+            "zoom"
+          ],
+          [
+            "-",
+            [
+              "to-number",
+              [
+                "get",
+                "rank"
+              ],
+              5
+            ],
+            1
+          ]
+        ],
+        [
+          "<=",
+          [
+            "zoom"
+          ],
+          [
+            "+",
+            [
+              "to-number",
+              [
+                "get",
+                "max_label"
+              ],
+              10
+            ],
+            1
+          ]
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          2,
+          11,
+          6,
+          14
+        ],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.1,
+        "text-max-width": 7,
+        "symbol-sort-key": [
+          "to-number",
+          [
+            "get",
+            "rank"
+          ],
+          5
+        ]
+      },
+      "paint": {
+        "text-color": "#8aa0b0",
+        "text-halo-color": "#1b2731",
+        "text-halo-width": 1.2
+      }
+    }
+  ]
+}
