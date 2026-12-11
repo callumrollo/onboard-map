@@ -17,13 +17,14 @@ python app.py               # terminal 2: http://localhost:5000
 
 ## Basemap
 
-`make_tiles.py` builds a sea-only world map with [Planetiler](https://github.com/onthegomap/planetiler):
-detailed OpenStreetMap coastlines and the names of oceans, seas, bays and straits from
-Natural Earth. There is nothing on land. What goes in is defined in `sea_tiles.yml`, using
-OpenMapTiles layer names.
+`make_tiles.py` builds a world map with [Planetiler](https://github.com/onthegomap/planetiler):
+detailed OpenStreetMap coastlines, plus the names of oceans, seas, bays and straits and
+country borders and names from Natural Earth. There is no other land detail. What goes in
+is defined in `sea_tiles.yml`, using OpenMapTiles layer names. The borders are generalised
+(~1 km), so they don't follow the coastline exactly when zoomed right in.
 
 ```bash
-python make_tiles.py                           # whole world, zoom 0-14 (~720 MB, ~5 min)
+python make_tiles.py                           # whole world, zoom 0-14 (~750 MB, ~7 min)
 python make_tiles.py --maxzoom 10              # ~95 MB (zoom 12: ~270 MB)
 python make_tiles.py --bounds 8,54.5,13.5,60   # one area only: min lon,lat,max lon,lat
 ```

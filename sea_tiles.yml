@@ -27,7 +27,7 @@ sources:
     url: https://naciscdn.org/naturalearth/10m/physical/ne_10m_geography_marine_polys.zip
     projection: EPSG:4326
   # Country borders on land (generalised: they don't line up exactly with the detailed
-  # coastline when zoomed right in) and country areas, used to place the country names.
+  # coastline when zoomed right in).
   ne_110m_borders:
     type: shapefile
     url: https://naciscdn.org/naturalearth/110m/cultural/ne_110m_admin_0_boundary_lines_land.zip
@@ -40,10 +40,11 @@ sources:
     type: shapefile
     url: https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_boundary_lines_land.zip
     projection: EPSG:4326
-  ne_countries:
-    type: shapefile
-    url: https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip
-    projection: EPSG:4326
+  # Natural Earth's label position for each country, extracted by make_tiles.py
+  # (relative to tiles/, where make_tiles.py runs planetiler).
+  country_labels:
+    type: geojson
+    local_path: data/country_labels.geojson
   # The full-detail OpenStreetMap coastline, as sea polygons cut into a grid.
   water_polygons:
     type: shapefile
@@ -118,16 +119,13 @@ layers:
 
 - id: place
   features:
-  - source: ne_countries
-    geometry: polygon_point_on_surface
+  - source: country_labels
+    geometry: point
     attributes:
     - key: class
       value: country
     - key: name
-      tag_value: NAME
     - key: iso_a2
-      tag_value: ISO_A2
     - key: rank          # Natural Earth's suggested zoom range for the label
-      tag_value: MIN_LABEL
+      tag_value: min_label
     - key: max_label
-      tag_value: MAX_LABEL
