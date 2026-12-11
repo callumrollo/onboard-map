@@ -34,6 +34,9 @@ tileserver is needed. Zooming in past `--maxzoom` still works, with a coarser co
 build downloads ~1 GB into `tiles/data/sources/` (reused on later runs, safe to delete).
 The map's look is in `static/basemap-style.json` (editable with
 [Maputnik](https://maplibre.org/maputnik/)); labels can only use the fonts in `get_vendor.py`.
+That file is the default light theme. The dark theme (button at bottom right, remembered per
+browser) swaps in the colours in `DARK_PAINT` in `static/app.js`; panel and platform colours
+for both themes are CSS variables at the top of `static/index.html`.
 
 ### Or point it at your own tileserver
 

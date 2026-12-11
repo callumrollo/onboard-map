@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "vessel-map dark sea + countries (OpenMapTiles layer names)",
+  "name": "vessel-map light: sea + countries (OpenMapTiles layer names). Dark-mode colours are in app.js.",
   "sources": {
     "basemap": {
       "type": "vector",
@@ -14,7 +14,7 @@
       "id": "land",
       "type": "background",
       "paint": {
-        "background-color": "#1b2731"
+        "background-color": "#f2efe9"
       }
     },
     {
@@ -23,7 +23,7 @@
       "source": "basemap",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#0b1620"
+        "fill-color": "#c9dfee"
       }
     },
     {
@@ -54,7 +54,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#4a6070",
+        "line-color": "#a89e94",
         "line-width": [
           "interpolate",
           [
@@ -95,7 +95,7 @@
         ]
       ],
       "paint": {
-        "line-color": "#4a6070",
+        "line-color": "#a89e94",
         "line-dasharray": [
           3,
           2
@@ -195,8 +195,8 @@
         ]
       },
       "paint": {
-        "text-color": "#4f7894",
-        "text-halo-color": "#0b1620",
+        "text-color": "#3f6f8f",
+        "text-halo-color": "#c9dfee",
         "text-halo-width": 1
       }
     },
@@ -286,8 +286,8 @@
         ]
       },
       "paint": {
-        "text-color": "#8aa0b0",
-        "text-halo-color": "#1b2731",
+        "text-color": "#6b6158",
+        "text-halo-color": "#f2efe9",
         "text-halo-width": 1.2
       }
     }

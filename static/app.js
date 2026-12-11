@@ -1,5 +1,5 @@
 // Live map + time slider. Data model: tracks[platform] = [[t, lon, lat], ...] sorted by t.
-const COLORS = ['#4cc3ff', '#ffb347', '#7ee081', '#ff6b9a', '#c49bff', '#f5e663', '#5ef2d6', '#ff8a5c'];
+const N_COLORS = 8;   // platform colours --c0..--c7, defined per theme in index.html
 const S = {
   cfg: null, map: null,
   cursor: 0, tracks: {}, color: {}, markers: {},
@@ -8,16 +8,66 @@ const S = {
 };
 const $ = id => document.getElementById(id);
 const fmt = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const ago = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
 
 if (!window.maplibregl) { $('novendor').style.display = 'grid'; throw new Error('maplibre-gl missing'); }
+
+// Themes. Map colours in the files (basemap-style.json, the layers added below) are the light
+// theme; dark mode swaps in these paint values. UI colours are CSS variables (index.html).
+const DARK_PAINT = {
+  land: { 'background-color': '#1b2731' },
+  water: { 'fill-color': '#0b1620' },
+  border: { 'line-color': '#4a6070' },
+  'border-disputed': { 'line-color': '#4a6070' },
+  'water-name': { 'text-color': '#4f7894', 'text-halo-color': '#0b1620' },
+  'country-name': { 'text-color': '#8aa0b0', 'text-halo-color': '#1b2731' },
+  bg: { 'background-color': '#0b1620' },
+  grid: { 'line-color': '#1d3346' },
+};
+const lightPaint = {};      // light values of the paint properties above, saved before overwriting
+const ownLayers = new Set(['bg', 'grid', 'tracks']);   // plus the basemap's, when it's ours
+
+function trackColor() {     // a platform's colour index -> the current theme's colour
+  return ['to-color', ['at', ['get', 'ci'], ['literal', [...Array(N_COLORS).keys()].map(i => cssVar(`--c${i}`))]]];
+}
+
+function setDark(dark) {
+  S.dark = dark;
+  document.documentElement.classList.toggle('dark', dark);
+  try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
+  $('theme').textContent = dark ? 'Light' : 'Dark';
+  $('theme').title = `Switch to ${dark ? 'light' : 'dark'} mode`;
+  const map = S.map;
+  if (!map) return;
+  for (const [id, props] of Object.entries(DARK_PAINT)) {
+    if (!ownLayers.has(id) || !map.getLayer(id)) continue;
+    lightPaint[id] ??= {};
+    for (const [k, v] of Object.entries(props)) {
+      if (!(k in lightPaint[id])) lightPaint[id][k] = map.getPaintProperty(id, k);
+      map.setPaintProperty(id, k, dark ? v : lightPaint[id][k]);
+    }
+  }
+  if (map.getLayer('tracks')) map.setPaintProperty('tracks', 'line-color', trackColor());
+}
+
+// Apply dark colours to a style before the map is created, so dark mode doesn't flash light.
+function darken(style) {
+  for (const l of style.layers) {
+    const d = DARK_PAINT[l.id];
+    if (!d) continue;
+    l.paint ??= {}; lightPaint[l.id] = {};
+    for (const k in d) { lightPaint[l.id][k] = l.paint[k]; l.paint[k] = d[k]; }
+  }
+  return style;
+}
 
 // Base map, first match wins: STYLE_URL (vector style from a tileserver), TILE_URL (raster,
 // proxied), the local basemap.pmtiles, or nothing (a lat/lon grid is added in main()).
 async function baseStyle(cfg) {
   if (cfg.styleUrl) return cfg.styleUrl;
   const style = { version: 8, sources: {}, layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#0b1620' } }] };
+    { id: 'bg', type: 'background', paint: { 'background-color': '#e9eef2' } }] };
   if (cfg.tileUrl) {
     style.sources.base = { type: 'raster', tiles: [new URL(cfg.tileUrl, location.href).href.replace(/%7B/g, '{').replace(/%7D/g, '}')],
                            tileSize: 256, scheme: cfg.tileScheme, maxzoom: cfg.tileMaxZoom };
@@ -26,9 +76,10 @@ async function baseStyle(cfg) {
     const s = await (await fetch('basemap-style.json')).json();
     s.sources.basemap.url = 'pmtiles://' + new URL(cfg.pmtilesUrl, location.href).href;
     s.glyphs = new URL('glyphs/', location.href).href + '{fontstack}/{range}.pbf';
-    return s;
+    s.layers.forEach(l => ownLayers.add(l.id));
+    return S.dark ? darken(s) : s;
   }
-  return style;
+  return S.dark ? darken(style) : style;
 }
 
 // Without a tileserver the map is empty; a lat/lon grid at least gives scale.
@@ -49,7 +100,7 @@ function segments() {
     for (let i = 1; i < fx.length; i++) {
       if (fx[i][0] - fx[i - 1][0] > S.cfg.maxGapSeconds) continue;
       features.push({ type: 'Feature',
-        properties: { p, t: fx[i][0], c: S.color[p] },
+        properties: { p, t: fx[i][0], ci: S.color[p] },
         geometry: { type: 'LineString', coordinates: [fx[i - 1].slice(1), fx[i].slice(1)] } });
     }
   }
@@ -77,7 +128,7 @@ function render() {
     m.setLngLat([lon, lat]).addTo(map);
     m.getElement().classList.toggle('stale', stale);
     rows.push(`<div class="row${stale ? ' stale' : ''}" data-p="${p}">
-      <span class="sw" style="background:${S.color[p]}"></span><b>${p}</b><span class="age">${ago(age)}</span>
+      <span class="sw" style="background:var(--c${S.color[p]})"></span><b>${p}</b><span class="age">${ago(age)}</span>
       <small>${lat.toFixed(4)}°, ${lon.toFixed(4)}° · ${fmt(t).slice(11)}</small></div>`);
   }
   $('list').innerHTML = rows.join('') || '<i>no fixes before this time</i>';
@@ -91,9 +142,9 @@ async function refresh() {
     for (const [p, fx] of Object.entries(r.fixes)) {
       if (!S.tracks[p]) {
         S.tracks[p] = [];
-        S.color[p] = COLORS[Object.keys(S.color).length % COLORS.length];
+        S.color[p] = Object.keys(S.color).length % N_COLORS;
         const el = document.createElement('div');
-        el.className = 'mk'; el.style.background = S.color[p]; el.innerHTML = `<span>${p}</span>`;
+        el.className = 'mk'; el.style.background = `var(--c${S.color[p]})`; el.innerHTML = `<span>${p}</span>`;
         S.markers[p] = new maplibregl.Marker({ element: el });
       }
       const arr = S.tracks[p], late = arr.length && fx[0][0] < arr[arr.length - 1][0];
@@ -129,6 +180,8 @@ function stopPlay() { clearInterval(S.playing); S.playing = null; $('play').text
 
 async function main() {
   S.cfg = await (await fetch('api/config')).json();
+  setDark(document.documentElement.classList.contains('dark'));   // set before first paint (index.html)
+  $('theme').onclick = () => setDark(!S.dark);
   if (window.pmtiles) maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
   S.map = new maplibregl.Map({ container: 'map', style: await baseStyle(S.cfg), center: [11.25, 57.55], zoom: 9 });
   S.map.addControl(new maplibregl.NavigationControl(), 'top-left');
@@ -137,12 +190,13 @@ async function main() {
 
   if (!S.map.getSource('basemap') && !S.cfg.styleUrl && !S.cfg.tileUrl) {
     S.map.addSource('grid', { type: 'geojson', data: graticule() });
-    S.map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#1d3346', 'line-width': 1 } });
+    S.map.addLayer({ id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#c9d4dc', 'line-width': 1 } });
   }
   S.map.addSource('tracks', { type: 'geojson', data: segments() });
   S.map.addLayer({ id: 'tracks', type: 'line', source: 'tracks',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': ['get', 'c'], 'line-width': 2.5, 'line-opacity': 0.85 } });
+    paint: { 'line-color': trackColor(), 'line-width': 2.5, 'line-opacity': 0.85 } });
+  setDark(S.dark);    // theme the layers just added
 
   $('slider').oninput = e => { stopPlay(); S.T = +e.target.value; setLive(S.T >= S.tMax - 60); render(); };
   $('trail').onchange = e => { S.trail = +e.target.value; render(); };

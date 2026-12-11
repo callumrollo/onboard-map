@@ -3,10 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark'); } catch {}  // before first paint</script>
 <title>Vessel situational awareness</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <style>
-  :root { --bg:#0b1620; --panel:#111f2b; --line:#24384a; --fg:#d6e2ea; --muted:#7f97a8; --accent:#4cc3ff; }
+  /* Light theme by default; html.dark switches (toggle button, remembered in localStorage).
+     --c0..--c7: platform colours (markers, list, and tracks via app.js), picked per theme to
+     stand out from that theme's sea and land. */
+  :root { --bg:#e9eef2; --panel:#fbfcfd; --line:#d3dce3; --fg:#1d2b36; --muted:#5f7180; --accent:#0a72b8;
+          --btn:#eef2f5; --hover:#eaf1f6; --warn:#b85c00; --mk-fg:#1d2b36; --mk-halo:#fff; --mk-ring:#0004;
+          --c0:#1864ab; --c1:#e67700; --c2:#2b8a3e; --c3:#c2255c; --c4:#6741d9; --c5:#a07800; --c6:#0b7285; --c7:#d9480f; }
+  html.dark { --bg:#0b1620; --panel:#111f2b; --line:#24384a; --fg:#d6e2ea; --muted:#7f97a8; --accent:#4cc3ff;
+              --btn:#1a2d3d; --hover:#16283a; --warn:#ffb347; --mk-fg:#fff; --mk-halo:#000; --mk-ring:#0008;
+              --c0:#4cc3ff; --c1:#ffb347; --c2:#7ee081; --c3:#ff6b9a; --c4:#c49bff; --c5:#f5e663; --c6:#5ef2d6; --c7:#ff8a5c; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
                font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -18,21 +27,21 @@
          display:flex; gap:12px; align-items:center; padding:8px 12px; }
   #slider { flex:1; accent-color:var(--accent); }
   #clock { font-variant-numeric:tabular-nums; min-width:15ch; font-weight:600; }
-  button, select { background:#1a2d3d; color:var(--fg); border:1px solid var(--line); border-radius:4px;
+  button, select { background:var(--btn); color:var(--fg); border:1px solid var(--line); border-radius:4px;
                    padding:4px 10px; font:inherit; cursor:pointer; }
   button.on { border-color:var(--accent); color:var(--accent); }
   h1 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px; }
   .row { display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center;
          padding:6px 4px; border-bottom:1px solid var(--line); cursor:pointer; }
-  .row:hover { background:#16283a; }
+  .row:hover { background:var(--hover); }
   .row small { color:var(--muted); grid-column:2 / span 2; font-variant-numeric:tabular-nums; }
-  .row.stale .age { color:#ffb347; }
+  .row.stale .age { color:var(--warn); }
   .sw { width:12px; height:12px; border-radius:50%; }
   #status { color:var(--muted); font-size:12px; margin-top:12px; }
   /* map markers: a dot with a label; DOM markers need no font glyphs */
-  .mk { width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 2px #0008; }
+  .mk { width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 2px var(--mk-ring); }
   .mk span { position:absolute; left:16px; top:-4px; white-space:nowrap; font-size:12px; font-weight:600;
-             text-shadow:0 0 3px #000, 0 0 3px #000; color:#fff; }
+             text-shadow:0 0 3px var(--mk-halo), 0 0 3px var(--mk-halo); color:var(--mk-fg); }
   .mk.stale { opacity:.45; border-style:dashed; }
   #novendor { position:absolute; inset:0; display:none; place-items:center; padding:2em; text-align:center; }
 </style>
@@ -58,6 +67,7 @@
         <option value="1e12">all</option>
       </select>
     </label>
+    <button id="theme" title="Switch to dark mode">Dark</button>
   </div>
 </div>
 <div id="novendor">MapLibre not found. Run <code>python get_vendor.py</code> once while online.</div>
