@@ -1,0 +1,133 @@
+# Planetiler schema for vessel-map's basemap: the whole world; sea, coastlines and countries, no land detail.
+# Layer and attribute names follow the OpenMapTiles schema, so OpenMapTiles styles still work.
+# Used by make_tiles.py; see https://github.com/onthegomap/planetiler/tree/main/planetiler-custommap
+schema_name: vessel-map sea
+schema_description: Global coastlines, sea names, country borders and names
+attribution: >-
+  <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>,
+  <a href="https://www.naturalearthdata.com/">Natural Earth</a>
+
+sources:
+  # Generalised oceans for the low zooms, where the detailed polygons would be huge.
+  ne_110m_ocean:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/110m/physical/ne_110m_ocean.zip
+    projection: EPSG:4326
+  ne_50m_ocean:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/50m/physical/ne_50m_ocean.zip
+    projection: EPSG:4326
+  ne_10m_ocean:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/10m/physical/ne_10m_ocean.zip
+    projection: EPSG:4326
+  # Names of oceans, seas, gulfs, bays, straits, fjords...
+  ne_marine:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/10m/physical/ne_10m_geography_marine_polys.zip
+    projection: EPSG:4326
+  # Country borders on land (generalised: they don't line up exactly with the detailed
+  # coastline when zoomed right in) and country areas, used to place the country names.
+  ne_110m_borders:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/110m/cultural/ne_110m_admin_0_boundary_lines_land.zip
+    projection: EPSG:4326
+  ne_50m_borders:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/50m/cultural/ne_50m_admin_0_boundary_lines_land.zip
+    projection: EPSG:4326
+  ne_10m_borders:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_boundary_lines_land.zip
+    projection: EPSG:4326
+  ne_countries:
+    type: shapefile
+    url: https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip
+    projection: EPSG:4326
+  # The full-detail OpenStreetMap coastline, as sea polygons cut into a grid.
+  water_polygons:
+    type: shapefile
+    url: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+    projection: EPSG:3857
+
+layers:
+- id: water
+  tile_post_process:
+    merge_polygons:        # join the grid pieces back together: smaller tiles, no seams
+      min_area: 0
+  features:
+  - source: ne_110m_ocean
+    geometry: polygon
+    max_zoom: 1
+    attributes: &ocean
+    - key: class
+      value: ocean
+  - source: ne_50m_ocean
+    geometry: polygon
+    min_zoom: 2
+    max_zoom: 4
+    attributes: *ocean
+  - source: ne_10m_ocean
+    geometry: polygon
+    min_zoom: 5
+    max_zoom: 5
+    attributes: *ocean
+  - source: water_polygons
+    geometry: polygon
+    min_zoom: 6
+    attributes: *ocean
+
+- id: water_name
+  features:
+  - source: ne_marine
+    geometry: polygon_point_on_surface
+    attributes:
+    - key: name
+    - key: class
+      tag_value: featurecla
+    - key: rank          # Natural Earth's suggested zoom to start labelling at
+      tag_value: min_label
+
+- id: boundary
+  tile_post_process:
+    merge_line_strings:    # join border segments: smaller tiles, unbroken dash patterns
+      min_length: 0
+      buffer: 4
+  features:
+  - source: ne_110m_borders
+    geometry: line
+    max_zoom: 1
+    attributes: &border
+    - key: admin_level
+      value: 2
+    - key: maritime
+      value: 0
+    - key: disputed      # disputed, indefinite, line of control...
+      value: 1
+      exclude_when:
+        FEATURECLA: International boundary (verify)
+  - source: ne_50m_borders
+    geometry: line
+    min_zoom: 2
+    max_zoom: 4
+    attributes: *border
+  - source: ne_10m_borders
+    geometry: line
+    min_zoom: 5
+    attributes: *border
+
+- id: place
+  features:
+  - source: ne_countries
+    geometry: polygon_point_on_surface
+    attributes:
+    - key: class
+      value: country
+    - key: name
+      tag_value: NAME
+    - key: iso_a2
+      tag_value: ISO_A2
+    - key: rank          # Natural Earth's suggested zoom range for the label
+      tag_value: MIN_LABEL
+    - key: max_label
+      tag_value: MAX_LABEL
